@@ -152,7 +152,7 @@ function NewIndent({ adms, onDone }: { adms: Admission[]; onDone: (m: Msg) => vo
 
 function Admit({ onDone }: { onDone: (m: Msg) => void }) {
   const [patient, setPatient] = useState<Patient | null>(null);
-  const [ward, setWard] = useState("ICU");
+  const [ward, setWard] = useState("");
   const [bed, setBed] = useState("");
   const save = async () => {
     if (!patient) return;

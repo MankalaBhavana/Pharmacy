@@ -47,7 +47,7 @@ export function Cart({ lines, setLines, storeId, testid, showDiscount = true }: 
             <td className={l.item.available < l.qty ? "num bad" : "num"}>{l.item.available}</td>
             <td className="num">{money(l.item.next_mrp)}</td>
             <td><input type="number" min={1} className="narrow" data-testid={`${testid}-qty`} value={l.qty} onChange={(e) => patch(i, { qty: Math.max(1, Number(e.target.value) || 1) })} /></td>
-            {showDiscount && <td><input type="number" min={0} max={100} className="narrow" data-testid={`${testid}-disc`} value={l.discount} onChange={(e) => patch(i, { discount: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} /></td>}
+            {showDiscount && <td><input type="number" min={0} max={100} className="narrow no-spin" data-testid={`${testid}-disc`} placeholder="0" value={l.discount === 0 ? "" : l.discount} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => patch(i, { discount: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} /></td>}
             <td className="num">{money(lineGross(l))}</td>
             <td className="nowrap">
               <button type="button" className="link" onClick={() => showAlts(i)} data-testid={`${testid}-alt`}>Alternates</button>

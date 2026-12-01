@@ -16,7 +16,7 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
   const [rxs, setRxs] = useState<Rx[]>([]);
   const [rxId, setRxId] = useState<number | null>(null);
   const [lines, setLines] = useState<CartLine[]>([]);
-  const [billPct, setBillPct] = useState(0);
+  const [billPct, setBillPct] = useState("");
   const [pays, setPays] = useState<PayRow[]>([{ mode: "CASH", amount: "" }]);
   const [warnings, setWarnings] = useState<Warning[]>([]);
   const [msg, setMsg] = useState<Msg>(null);
@@ -32,12 +32,14 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
     if (patient) api.prescriptions(patient.id).then(setRxs).catch(() => setRxs([]));
   }, [patient]);
 
+  const billPctNum = Number(billPct) || 0;
   const totals = useMemo(() => {
     const gross = lines.reduce((a, l) => a + lineGross(l), 0);
-    const total = gross * (1 - billPct / 100);
+    const discountAmount = gross * (billPctNum / 100);
+    const total = gross - discountAmount;
     const net = Math.round(total);
-    return { gross, total, net, roundOff: net - total };
-  }, [lines, billPct]);
+    return { gross, discountAmount, total, net, roundOff: net - total };
+  }, [lines, billPctNum]);
   const paid = pays.reduce((a, p) => a + (Number(p.amount) || 0), 0);
   const scheduled = lines.some((l) => l.item.schedule !== "OTC");
 
@@ -65,13 +67,13 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
     try {
       const r = await api.opDispense({
         store_id: storeId, sale_type: patient || rxId ? "OP" : "OTC", patient_id: patient?.id ?? null, prescription_id: rxId,
-        customer_name: customer || null, doctor_name: doctor || null, bill_discount_pct: billPct, bill_discount_amount: 0,
+        customer_name: customer || null, doctor_name: doctor || null, bill_discount_pct: billPctNum, bill_discount_amount: 0,
         acknowledge_warnings: ack, payments,
         lines: lines.map((l) => ({ item_id: l.item.id, qty: l.qty, discount_pct: l.discount })),
       });
       setInvoice(r.sale); setWarnings([]);
       setMsg({ kind: "ok", text: `Invoice ${r.sale.invoice_no} created — net ${money(r.sale.net_amount)}` });
-      setLines([]); setPays([{ mode: "CASH", amount: "" }]); setBillPct(0); setRxId(null);
+      setLines([]); setPays([{ mode: "CASH", amount: "" }]); setBillPct(""); setRxId(null);
     } catch (e) {
       if (e instanceof ApiError && e.code === "compliance" && e.warnings.length) {
         setWarnings(e.warnings);
@@ -95,13 +97,16 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
 
       <div className="op-layout-grid">
         <div className="op-left-column">
-          <div className="card-box" style={{ marginBottom: 16 }}>
-            <div className="table-header-bar" style={{ marginBottom: 14 }}>
-              <h3>Patient &amp; Prescription</h3>
-              <span className="badge-pill active">OP Counter</span>
+          <div className="dispense-card" style={{ marginBottom: 18 }}>
+            <div className="dispense-card-head">
+              <div className="dispense-card-title-group">
+                <span className="material-symbols-outlined dispense-card-ico" aria-hidden="true">person_search</span>
+                <h3>Patient &amp; Prescription</h3>
+              </div>
+              <span className="dashboard-live-pill">OP Counter</span>
             </div>
 
-            <div className="form-row-2">
+            <div className="form-row-2 dispense-form-grid">
               <div className="form-col">
                 <label>Dispense Store / Rack *</label>
                 <select data-testid="op-store" value={storeId ?? ""} onChange={(e) => setStoreId(Number(e.target.value))}>
@@ -119,7 +124,7 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
               </div>
             </div>
 
-            <div className="form-row-2" style={{ marginTop: 14 }}>
+            <div className="form-row-2 dispense-form-grid" style={{ marginTop: 14 }}>
               <div className="form-col">
                 <label>Registered Patient (optional for OTC)</label>
                 <PatientPicker value={patient} onChange={setPatient} testid="op-patient" />
@@ -155,19 +160,28 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
             )}
           </div>
 
-          <div className="card-box">
-            <div className="table-header-bar" style={{ marginBottom: 12 }}>
-              <h3>Dispense Items ({lines.length})</h3>
-              <span className="count-text">FEFO batch allocation enabled</span>
+          <div className="dispense-card">
+            <div className="dispense-card-head">
+              <div className="dispense-card-title-group">
+                <span className="material-symbols-outlined dispense-card-ico" aria-hidden="true">prescriptions</span>
+                <h3>Dispense Items ({lines.length})</h3>
+              </div>
+              <span className="fefo-badge">
+                <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">verified</span>
+                <span>FEFO batch allocation enabled</span>
+              </span>
             </div>
             <Cart lines={lines} setLines={setLines} storeId={storeId} testid="op-cart" />
           </div>
         </div>
 
         <div className="op-right-column">
-          <div className="card-box op-bill-card">
-            <div className="table-header-bar" style={{ marginBottom: 14 }}>
-              <h3>Bill &amp; Settlement</h3>
+          <div className="dispense-card op-bill-card">
+            <div className="dispense-card-head">
+              <div className="dispense-card-title-group">
+                <span className="material-symbols-outlined dispense-card-ico" aria-hidden="true">receipt_long</span>
+                <h3>Bill &amp; Settlement</h3>
+              </div>
               <span className="badge-pill">INR ₹</span>
             </div>
 
@@ -183,14 +197,27 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
                     type="number"
                     min={0}
                     max={100}
-                    className="input-sm"
+                    className="input-sm no-spin"
                     style={{ width: 65, textAlign: "right" }}
                     data-testid="op-bill-disc"
+                    placeholder="0"
                     value={billPct}
-                    onChange={(e) => setBillPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
+                    onWheel={(e) => e.currentTarget.blur()}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === "") {
+                        setBillPct("");
+                      } else {
+                        setBillPct(String(Math.min(100, Math.max(0, Number(raw) || 0))));
+                      }
+                    }}
                   />
                   <span>%</span>
                 </div>
+              </div>
+              <div className="bill-line">
+                <span>Discount Amount</span>
+                <span style={{ color: "#15803D", fontWeight: 600 }}>-{money(totals.discountAmount)}</span>
               </div>
               <div className="bill-line">
                 <span>Round-off</span>
@@ -207,11 +234,12 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
                 <h4>Payment Method</h4>
                 <button
                   type="button"
-                  className="btn-outline-sm"
+                  className="dash-btn-pastel-secondary dispense-mini-btn"
                   data-testid="op-pay-add"
                   onClick={() => setPays([...pays, { mode: "CARD", amount: "" }])}
                 >
-                  + Split
+                  <span className="material-symbols-outlined" style={{ fontSize: 14 }} aria-hidden="true">call_split</span>
+                  <span>Split</span>
                 </button>
               </div>
 
@@ -222,7 +250,7 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
                     data-testid="op-pay-mode"
                     value={p.mode}
                     onChange={(e) => setPays(pays.map((x, k) => (k === i ? { ...x, mode: e.target.value as PayMode } : x)))}
-                    style={{ width: 110 }}
+                    style={{ width: 112 }}
                   >
                     <option value="CASH">Cash</option>
                     <option value="CARD">Card</option>
@@ -233,7 +261,7 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
                     type="number"
                     min={0}
                     className="input-sm"
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, textAlign: "right" }}
                     data-testid="op-pay-amount"
                     placeholder={pays.length === 1 ? String(totals.net) : "amount"}
                     value={p.amount}
@@ -241,11 +269,11 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
                   />
                   <button
                     type="button"
-                    className="btn-outline-sm"
+                    className="dash-btn-pastel-secondary dispense-mini-btn"
                     title="Fill remaining net amount"
                     onClick={() => setPays(pays.map((x, k) => (k === i ? { ...x, amount: String(Math.max(0, totals.net - (paid - (Number(x.amount) || 0)))) } : x)))}
                   >
-                    fill
+                    Fill
                   </button>
                   {pays.length > 1 && (
                     <button
@@ -293,13 +321,13 @@ export default function OpDispense({ embedded = false }: { embedded?: boolean })
             </div>
 
             <button
-              className="btn-primary-teal"
-              style={{ width: "100%", marginTop: 14, padding: "12px", fontSize: 14 }}
+              className="dash-action-btn dash-btn-pastel-primary dispense-cta-btn"
               data-testid="op-dispense"
               disabled={busy || lines.length === 0 || !storeId}
               onClick={() => dispense(false)}
             >
-              {busy ? "Dispensing Medication…" : "Dispense & Generate Invoice"}
+              <span className="material-symbols-outlined" style={{ fontSize: 20 }} aria-hidden="true">receipt_long</span>
+              <span>{busy ? "Dispensing Medication…" : "Dispense & Generate Invoice"}</span>
             </button>
           </div>
 

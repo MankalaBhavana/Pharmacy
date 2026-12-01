@@ -41,7 +41,7 @@ const emptyBatchRow = (): BatchRow => ({
   rate: "",
   mrp: "",
   gst_rate: "",
-  discount_pct: "0",
+  discount_pct: "",
   warnings: [],
 });
 
@@ -769,7 +769,7 @@ function PurchaseReturnsTab() {
   const [vendor, setVendor] = useState<number | "">("");
   const [stock, setStock] = useState<Awaited<ReturnType<typeof api.stock>>>([]);
   const [qty, setQty] = useState<Record<number, string>>({});
-  const [reason, setReason] = useState("Near expiry / damaged");
+  const [reason, setReason] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
 
   useEffect(() => {

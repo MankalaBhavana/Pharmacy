@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { Dashboard } from "../api/types";
+import { ClinicalHeader } from "../components/ClinicalHeader";
 import { errText, money, Notice, type Msg } from "../components/ui";
 
 export default function Overview() {
@@ -30,219 +31,104 @@ export default function Overview() {
   const totalExpiryUnits = d.near_expiry.reduce((a, b) => a + b.quantity, 0);
   const totalExpiryValue = d.near_expiry.reduce((a, b) => a + b.value, 0);
 
+  const kpiCards = [
+    { label: "Today's Sales", value: money(todaySales), sub: "Previous day: ₹0.00", icon: "payments", icoCls: "ico-secondary" },
+    { label: "OP Sales", value: money(d.op.amount), sub: `${d.op.bills} counter bills`, icon: "person", icoCls: "ico-info", testid: "kpi-op" },
+    { label: "IPD Charges", value: money(d.ip.amount), sub: `${d.ip.bills} ward issues posted`, icon: "ward", icoCls: "ico-secondary", testid: "kpi-ip" },
+    { label: "Emergency Sales", value: "₹0.00", sub: "0 emergency issues", icon: "emergency", icoCls: "ico-danger" },
+    { label: "Pending Indents", value: String(d.pending_indents), sub: "Awaiting ward issue", icon: "pending_actions", icoCls: "ico-info", testid: "kpi-indents" },
+    { label: "Stock Value", value: money(totalStockVal), sub: `${totalStockUnits} units available`, icon: "inventory_2", icoCls: "ico-success" },
+    {
+      label: "Low Stock",
+      value: String(d.low_stock_count),
+      sub: d.low_stock_count > 0 ? "Items below reorder level" : "All items in safe stock",
+      icon: "warning",
+      icoCls: "ico-warning",
+      valColor: d.low_stock_count > 0 ? "#B45309" : undefined,
+      subBold: d.low_stock_count > 0,
+      testid: "kpi-lowstock",
+    },
+    {
+      label: "Near Expiry",
+      value: String(nearExpiryCount),
+      sub: `${expiredCount} expired · ${nearExpiryCount} within 30 days`,
+      icon: "event_busy",
+      icoCls: "ico-danger",
+      valColor: nearExpiryCount > 0 || expiredCount > 0 ? "#BA1A1A" : undefined,
+      subColor: expiredCount > 0 ? "#BA1A1A" : undefined,
+    },
+  ];
+
+  const ledgerItems = [
+    { label: "OP Dispensations", count: d.op.bills, color: "#00544F", href: "#op" },
+    { label: "IPD Issues", count: d.ip.bills, color: "#0369A1", href: "#ip" },
+    { label: "Emergency Issues", count: 0, color: "#BA1A1A", href: "#op" },
+    { label: "Returns Processed", count: 0, color: "#B45309", href: "#returns" },
+    { label: "GRNs Received", count: 0, color: "#15803D", href: "#grn" },
+    { label: "Stock Adjustments", count: 0, color: "#476461", href: "#inventory" },
+  ];
+
   return (
     <div className="view-container">
-      {/* Top Utility Header */}
-      <div className="dash-utility-bar">
-        <nav aria-label="Breadcrumb" className="breadcrumbs-clinical">
-          <span className="crumb-brand">HospAI</span>
-          <span className="material-symbols-outlined crumb-sep" aria-hidden="true">chevron_right</span>
-          <span className="crumb-mid">Pharmacy</span>
-          <span className="material-symbols-outlined crumb-sep" aria-hidden="true">chevron_right</span>
-          <span className="crumb-current">Dashboard</span>
-        </nav>
-
-        <div className="dashboard-header-controls">
-          <div className="dashboard-search-wrap">
-            <span className="material-symbols-outlined search-ico" aria-hidden="true">search</span>
-            <input
-              id="pharmacy-global-search"
-              type="search"
-              className="dashboard-search-input"
-              placeholder="Search patient, medicine, invoice..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-
-          <div className="dashboard-date-badge">
-            <span className="material-symbols-outlined" style={{ fontSize: 16, color: "#3E4947" }} aria-hidden="true">calendar_today</span>
-            <span>Today · {new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
-          </div>
-
-          <span className="dashboard-live-pill" role="status">
-            <span className="live-dot" aria-hidden="true"></span>
-            <span>Live</span>
-          </span>
-
-          <div className="notif-btn-wrap">
-            <button type="button" className="dashboard-bell-btn" title="Pharmacy alerts" onClick={load}>
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }}>notifications</span>
-            </button>
-            {totalAlerts > 0 && (
-              <span className="notif-badge">{totalAlerts}</span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Page Heading & Clinical Quick Actions */}
-      <div className="dashboard-top-header">
-        <div className="dashboard-title-group">
-          <div className="dashboard-icon-pill">
-            <span className="material-symbols-outlined" style={{ fontSize: 24 }} aria-hidden="true">medical_services</span>
-          </div>
-          <div>
-            <h1 className="dashboard-title">Pharmacy Dashboard</h1>
-            <p className="dashboard-subtitle">Safe Medicines. Better Care.</p>
-          </div>
-        </div>
-
-        <div className="dashboard-action-toolbar">
-          <a href="#dispense" className="dash-action-btn dash-btn-pastel-primary">
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">medication</span>
-            <span>Dispense</span>
-          </a>
-          <a href="#dispense" className="dash-action-btn dash-btn-pastel-danger">
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">emergency</span>
-            <span>Emergency Dispense</span>
-          </a>
-          <a href="#grn" className="dash-action-btn dash-btn-pastel-secondary">
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">assignment_add</span>
-            <span>New Purchase Request</span>
-          </a>
-          <a href="#grn" className="dash-action-btn dash-btn-pastel-secondary">
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">inventory</span>
-            <span>Receive GRN</span>
-          </a>
-        </div>
-      </div>
+      <ClinicalHeader
+        breadcrumb="Dashboard"
+        icon="medical_services"
+        title="Pharmacy Dashboard"
+        subtitle="Safe Medicines. Better Care."
+        search={search}
+        onSearchChange={setSearch}
+        alertCount={totalAlerts}
+        onAlertClick={load}
+        actions={
+          <>
+            <a href="#dispense" className="dash-action-btn dash-btn-pastel-primary">
+              <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">medication</span>
+              <span>Dispense</span>
+            </a>
+            <a href="#dispense" className="dash-action-btn dash-btn-pastel-danger">
+              <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">emergency</span>
+              <span>Emergency Dispense</span>
+            </a>
+            <a href="#grn" className="dash-action-btn dash-btn-pastel-secondary">
+              <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">assignment_add</span>
+              <span>New Purchase Request</span>
+            </a>
+            <a href="#grn" className="dash-action-btn dash-btn-pastel-secondary">
+              <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">inventory</span>
+              <span>Receive GRN</span>
+            </a>
+          </>
+        }
+      />
 
       <Notice msg={msg} />
 
       {/* Balanced 4x2 KPI Grid */}
       <section aria-label="Key pharmacy metrics" className="dash-kpi-grid-4x2">
-        {/* 1. Today's Sales */}
-        <article className="dash-kpi-card-v2">
-          <header className="kpi-v2-head">
-            <div className="min-w-0">
-              <p className="kpi-v2-label">Today's Sales</p>
-              <h2 className="kpi-v2-val">{money(todaySales)}</h2>
+        {kpiCards.map((c) => (
+          <article key={c.label} className="dash-kpi-card-v2" data-testid={c.testid}>
+            <header className="kpi-v2-head">
+              <div className="min-w-0">
+                <p className="kpi-v2-label">{c.label}</p>
+                <h2 className="kpi-v2-val" style={c.valColor ? { color: c.valColor } : undefined}>{c.value}</h2>
+              </div>
+              <div className={`kpi-v2-ico ${c.icoCls}`}>
+                <span className="material-symbols-outlined" style={{ fontSize: 20 }} aria-hidden="true">{c.icon}</span>
+              </div>
+            </header>
+            <div className="kpi-v2-foot">
+              <span
+                className="kpi-v2-sub"
+                style={{
+                  color: c.subColor ?? c.valColor,
+                  fontWeight: c.subBold ? 700 : undefined,
+                }}
+              >
+                {c.sub}
+              </span>
             </div>
-            <div className="kpi-v2-ico ico-secondary">
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }} aria-hidden="true">payments</span>
-            </div>
-          </header>
-          <div className="kpi-v2-foot">
-            <span className="kpi-v2-sub">Previous day: ₹0.00</span>
-          </div>
-        </article>
-
-        {/* 2. OP Sales */}
-        <article className="dash-kpi-card-v2" data-testid="kpi-op">
-          <header className="kpi-v2-head">
-            <div className="min-w-0">
-              <p className="kpi-v2-label">OP Sales</p>
-              <h2 className="kpi-v2-val">{money(d.op.amount)}</h2>
-            </div>
-            <div className="kpi-v2-ico ico-info">
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }} aria-hidden="true">person</span>
-            </div>
-          </header>
-          <div className="kpi-v2-foot">
-            <span className="kpi-v2-sub">{d.op.bills} counter bills</span>
-          </div>
-        </article>
-
-        {/* 3. IPD Charges */}
-        <article className="dash-kpi-card-v2" data-testid="kpi-ip">
-          <header className="kpi-v2-head">
-            <div className="min-w-0">
-              <p className="kpi-v2-label">IPD Charges</p>
-              <h2 className="kpi-v2-val">{money(d.ip.amount)}</h2>
-            </div>
-            <div className="kpi-v2-ico ico-secondary">
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }} aria-hidden="true">ward</span>
-            </div>
-          </header>
-          <div className="kpi-v2-foot">
-            <span className="kpi-v2-sub">{d.ip.bills} ward issues posted</span>
-          </div>
-        </article>
-
-        {/* 4. Emergency Sales */}
-        <article className="dash-kpi-card-v2">
-          <header className="kpi-v2-head">
-            <div className="min-w-0">
-              <p className="kpi-v2-label">Emergency Sales</p>
-              <h2 className="kpi-v2-val">₹0.00</h2>
-            </div>
-            <div className="kpi-v2-ico ico-danger">
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }} aria-hidden="true">emergency</span>
-            </div>
-          </header>
-          <div className="kpi-v2-foot">
-            <span className="kpi-v2-sub">0 emergency issues</span>
-          </div>
-        </article>
-
-        {/* 5. Pending Indents */}
-        <article className="dash-kpi-card-v2" data-testid="kpi-indents">
-          <header className="kpi-v2-head">
-            <div className="min-w-0">
-              <p className="kpi-v2-label">Pending Indents</p>
-              <h2 className="kpi-v2-val">{d.pending_indents}</h2>
-            </div>
-            <div className="kpi-v2-ico ico-info">
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }} aria-hidden="true">pending_actions</span>
-            </div>
-          </header>
-          <div className="kpi-v2-foot">
-            <span className="kpi-v2-sub">Awaiting ward issue</span>
-          </div>
-        </article>
-
-        {/* 6. Stock Value */}
-        <article className="dash-kpi-card-v2">
-          <header className="kpi-v2-head">
-            <div className="min-w-0">
-              <p className="kpi-v2-label">Stock Value</p>
-              <h2 className="kpi-v2-val">{money(totalStockVal)}</h2>
-            </div>
-            <div className="kpi-v2-ico ico-success">
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }} aria-hidden="true">inventory_2</span>
-            </div>
-          </header>
-          <div className="kpi-v2-foot">
-            <span className="kpi-v2-sub">{totalStockUnits} units available</span>
-          </div>
-        </article>
-
-        {/* 7. Low Stock */}
-        <article className="dash-kpi-card-v2" data-testid="kpi-lowstock">
-          <header className="kpi-v2-head">
-            <div className="min-w-0">
-              <p className="kpi-v2-label">Low Stock</p>
-              <h2 className="kpi-v2-val" style={{ color: d.low_stock_count > 0 ? "#B45309" : undefined }}>{d.low_stock_count}</h2>
-            </div>
-            <div className="kpi-v2-ico ico-warning">
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }} aria-hidden="true">warning</span>
-            </div>
-          </header>
-          <div className="kpi-v2-foot">
-            <span className="kpi-v2-sub" style={{ color: d.low_stock_count > 0 ? "#B45309" : undefined, fontWeight: d.low_stock_count > 0 ? 700 : 400 }}>
-              {d.low_stock_count > 0 ? "Items below reorder level" : "All items in safe stock"}
-            </span>
-          </div>
-        </article>
-
-        {/* 8. Near Expiry */}
-        <article className="dash-kpi-card-v2">
-          <header className="kpi-v2-head">
-            <div className="min-w-0">
-              <p className="kpi-v2-label">Near Expiry</p>
-              <h2 className="kpi-v2-val" style={{ color: nearExpiryCount > 0 || expiredCount > 0 ? "#BA1A1A" : undefined }}>{nearExpiryCount}</h2>
-            </div>
-            <div className="kpi-v2-ico ico-danger">
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }} aria-hidden="true">event_busy</span>
-            </div>
-          </header>
-          <div className="kpi-v2-foot">
-            <span className="kpi-v2-sub" style={{ color: expiredCount > 0 ? "#BA1A1A" : undefined }}>
-              {expiredCount} expired · {nearExpiryCount} within 30 days
-            </span>
-          </div>
-        </article>
+          </article>
+        ))}
       </section>
 
       {/* Today's Pharmacy Activity (Live Operations Ledger) */}
@@ -252,36 +138,17 @@ export default function Overview() {
           <span>Live Operations Ledger</span>
         </div>
         <div className="activity-ledger-grid">
-          <a href="#dispense" className="activity-item-v2">
-            <span className="act-label">OP Dispensations</span>
-            <span className="act-count" style={{ color: "#00544F" }}>{d.op.bills}</span>
-          </a>
-          <a href="#dispense" className="activity-item-v2">
-            <span className="act-label">IPD Issues</span>
-            <span className="act-count" style={{ color: "#0369A1" }}>{d.ip.bills}</span>
-          </a>
-          <a href="#dispense" className="activity-item-v2">
-            <span className="act-label">Emergency Issues</span>
-            <span className="act-count" style={{ color: "#BA1A1A" }}>0</span>
-          </a>
-          <a href="#returns" className="activity-item-v2">
-            <span className="act-label">Returns Processed</span>
-            <span className="act-count" style={{ color: "#B45309" }}>0</span>
-          </a>
-          <a href="#grn" className="activity-item-v2">
-            <span className="act-label">GRNs Received</span>
-            <span className="act-count" style={{ color: "#15803D" }}>0</span>
-          </a>
-          <a href="#inventory" className="activity-item-v2">
-            <span className="act-label">Stock Adjustments</span>
-            <span className="act-count" style={{ color: "#476461" }}>0</span>
-          </a>
+          {ledgerItems.map((item) => (
+            <a key={item.label} href={item.href} className="activity-item-v2">
+              <span className="act-label">{item.label}</span>
+              <span className="act-count" style={{ color: item.color }}>{item.count}</span>
+            </a>
+          ))}
         </div>
       </section>
 
       {/* Two-Column Financial & Expiry Tables */}
       <section className="grid2">
-        {/* Payment Mode Summary */}
         <div className="dash-table-card">
           <div className="dash-table-head">
             <h2>Payment mode summary (today)</h2>
@@ -319,7 +186,6 @@ export default function Overview() {
           </div>
         </div>
 
-        {/* Near-Expiry Stock */}
         <div className="dash-table-card">
           <div className="dash-table-head">
             <h2>Near-expiry stock</h2>

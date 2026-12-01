@@ -158,9 +158,9 @@ export default function InsuranceClaims() {
 function NewClaimModal({ onClose, onAdd }: { onClose: () => void; onAdd: (c: InsuranceClaim) => void }) {
   const [patient, setPatient] = useState("");
   const [patientPhone, setPatientPhone] = useState("");
-  const [payer, setPayer] = useState("Star Health & Allied Insurance");
+  const [payer, setPayer] = useState("");
   const [policy, setPolicy] = useState("");
-  const [amount, setAmount] = useState("5000");
+  const [amount, setAmount] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
 
   const submit = () => {

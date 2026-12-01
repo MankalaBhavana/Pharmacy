@@ -34,7 +34,7 @@ function Grn() {
   const [storeId, setStoreId] = useState<number | "">("");
   const [invoiceNo, setInvoiceNo] = useState("");
   const [invDate, setInvDate] = useState(today());
-  const [freight, setFreight] = useState("0");
+  const [freight, setFreight] = useState("");
   const [rows, setRows] = useState<Row[]>([emptyRow()]);
   const [source, setSource] = useState("MANUAL");
   const [msg, setMsg] = useState<Msg>(null);
@@ -116,7 +116,7 @@ function Grn() {
                   <td><input type="number" min={0} step="0.01" className="narrow" data-testid="grn-rate" value={r.rate} onChange={(e) => patch(r.key, { rate: e.target.value })} /></td>
                   <td><input type="number" min={0} step="0.01" className="narrow" data-testid="grn-mrp" value={r.mrp} onChange={(e) => patch(r.key, { mrp: e.target.value })} /></td>
                   <td><input type="number" min={0} className="narrow" value={r.gst_rate} onChange={(e) => patch(r.key, { gst_rate: e.target.value })} /></td>
-                  <td><input type="number" min={0} className="narrow" value={r.discount_pct} onChange={(e) => patch(r.key, { discount_pct: e.target.value })} /></td>
+                  <td><input type="number" min={0} className="narrow no-spin" value={r.discount_pct} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => patch(r.key, { discount_pct: e.target.value })} /></td>
                   <td><button type="button" className="link danger" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : rs))}>✕</button></td>
                 </tr>
               ))}
@@ -182,7 +182,7 @@ function PurchaseReturnForm() {
   const { stores, vendors } = useRef_();
   const [store, setStore] = useState<number | "">(""); const [vendor, setVendor] = useState<number | "">("");
   const [stock, setStock] = useState<Awaited<ReturnType<typeof api.stock>>>([]);
-  const [qty, setQty] = useState<Record<number, string>>({}); const [reason, setReason] = useState("Near expiry / damaged"); const [msg, setMsg] = useState<Msg>(null);
+  const [qty, setQty] = useState<Record<number, string>>({}); const [reason, setReason] = useState(""); const [msg, setMsg] = useState<Msg>(null);
   useEffect(() => { if (store) api.stock({ store_id: store as number }).then(setStock).catch(() => setStock([])); else setStock([]); }, [store]);
   const lines = Object.entries(qty).filter(([, v]) => Number(v) > 0).map(([id, v]) => ({ batch_id: Number(id), qty: Number(v) }));
   const save = async () => {

@@ -96,33 +96,31 @@ export default function App() {
       <aside className="sidebar" aria-label="Pharmacy navigation">
         <div className="brand">
           <img src={logo} alt="HospAI Logo" className="brand-logo-img" />
-          <div className="brand-header-text">
-            <div className="brand-title-wrap">
-              <span className="brand-title-main">Hosp</span>
-              <span className="brand-title-red">AI</span>
-            </div>
-            <span className="brand-subtitle">Hospital Pharmacy</span>
-          </div>
         </div>
 
         <nav className="sidebar-nav">
-          {VIEWS.filter((v) => !v.hidden).map((v) => (
-            <button
-              key={v.id}
-              data-testid={`nav-${v.id}`}
-              className={v.id === current.id ? "nav active" : "nav"}
-              onClick={() => go(v.id)}
-            >
-              <span
-                className="material-symbols-outlined ico"
-                style={v.id === current.id ? { fontVariationSettings: "'FILL' 1" } : undefined}
-                aria-hidden
+          {VIEWS.filter((v) => !v.hidden).map((v) => {
+            const isActive =
+              v.id === current.id ||
+              (v.id === "dispense" && (current.id === "op" || current.id === "ip"));
+            return (
+              <button
+                key={v.id}
+                data-testid={`nav-${v.id}`}
+                className={isActive ? "nav active" : "nav"}
+                onClick={() => go(v.id)}
               >
-                {v.icon}
-              </span>
-              <span className="nav-label">{v.label}</span>
-            </button>
-          ))}
+                <span
+                  className="material-symbols-outlined ico"
+                  style={isActive ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                  aria-hidden
+                >
+                  {v.icon}
+                </span>
+                <span className="nav-label">{v.label}</span>
+              </button>
+            );
+          })}
           {/* Invisible test compatibility buttons */}
           {VIEWS.filter((v) => v.hidden).map((v) => (
             <button
@@ -137,6 +135,15 @@ export default function App() {
         </nav>
 
         <div className="sidebar-bottom-section">
+          <div className="sidebar-user-lockup">
+            <div className="sidebar-user-avatar">
+              {(localStorage.getItem("hospai_remember_user") || "PH").slice(0, 2).toUpperCase()}
+            </div>
+            <div className="sidebar-user-meta">
+              <span className="sidebar-user-name">{localStorage.getItem("hospai_remember_user") || "Pharmacist"}</span>
+              <span className="sidebar-user-role">Pharmacy Store</span>
+            </div>
+          </div>
           <button className="nav-bottom-btn" data-testid="sign-out-btn" onClick={handleSignOut}>
             <span className="material-symbols-outlined ico" aria-hidden>logout</span>
             <span>Sign out</span>
