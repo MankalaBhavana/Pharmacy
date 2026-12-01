@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api/client";
 import type { ItemLookup, Patient } from "../api/types";
-import { errText, ItemSearch, money, Table } from "./ui";
+import { errText, ItemSearch, money, PhoneInput, Table } from "./ui";
 
 export interface CartLine {
   item: ItemLookup;
@@ -82,6 +82,7 @@ export function PatientPicker({ value, onChange, testid }: { value: Patient | nu
   const [list, setList] = useState<Patient[]>([]);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [allergies, setAllergies] = useState("");
   const [err, setErr] = useState("");
 
@@ -92,37 +93,107 @@ export function PatientPicker({ value, onChange, testid }: { value: Patient | nu
   };
   const create = async () => {
     try {
-      const p = await api.createPatient({ name: name.trim(), allergies: allergies.split(",").map((a) => a.trim()).filter(Boolean) });
-      onChange(p); setCreating(false); setName(""); setAllergies(""); setErr("");
+      const p = await api.createPatient({
+        name: name.trim(),
+        phone: phone.trim() || undefined,
+        allergies: allergies.split(",").map((a) => a.trim()).filter(Boolean)
+      });
+      onChange(p); setCreating(false); setName(""); setPhone(""); setAllergies(""); setErr("");
     } catch (e) { setErr(errText(e)); }
   };
 
   if (value) {
     return (
       <div className="chip" data-testid={`${testid}-selected`}>
-        <b>{value.name}</b> · {value.uhid}{value.allergies.length > 0 && <span className="pill bad">Allergy: {value.allergies.join(", ")}</span>}
+        <b>{value.name}</b> · {value.uhid}{value.phone ? ` · ${value.phone}` : ""}{value.allergies.length > 0 && <span className="pill bad">Allergy: {value.allergies.join(", ")}</span>}
         <button type="button" className="link" onClick={() => onChange(null)}>change</button>
       </div>
     );
   }
   return (
     <div className="search" data-testid={testid}>
-      <input data-testid={`${testid}-search`} placeholder="Find patient by name / UHID / phone…" value={q} onChange={(e) => search(e.target.value)} />
+      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <input
+          data-testid={`${testid}-search`}
+          placeholder="Find patient by name / UHID / phone…"
+          value={q}
+          onChange={(e) => search(e.target.value)}
+          style={{ flex: 1 }}
+        />
+        <button
+          type="button"
+          className="btn-outline-sm"
+          data-testid={`${testid}-new`}
+          onClick={() => setCreating(true)}
+          style={{ whiteSpace: "nowrap" }}
+        >
+          + New Patient
+        </button>
+      </div>
       {list.length > 0 && (
         <ul className="results">
           {list.map((p) => (
-            <li key={p.id}><button type="button" data-testid={`${testid}-result`} onClick={() => { onChange(p); setList([]); setQ(""); }}>{p.name} <small>{p.uhid}</small></button></li>
+            <li key={p.id}>
+              <button type="button" data-testid={`${testid}-result`} onClick={() => { onChange(p); setList([]); setQ(""); }}>
+                {p.name} <small>{p.uhid}{p.phone ? ` · ${p.phone}` : ""}</small>
+              </button>
+            </li>
           ))}
         </ul>
       )}
-      {!creating ? (
-        <button type="button" className="link" data-testid={`${testid}-new`} onClick={() => setCreating(true)}>+ New patient</button>
-      ) : (
-        <div className="inline-form">
-          <input data-testid={`${testid}-new-name`} placeholder="Patient name" value={name} onChange={(e) => setName(e.target.value)} />
-          <input data-testid={`${testid}-new-allergies`} placeholder="Allergies (comma separated)" value={allergies} onChange={(e) => setAllergies(e.target.value)} />
-          <button type="button" data-testid={`${testid}-new-save`} disabled={!name.trim()} onClick={create}>Save patient</button>
-          {err && <span className="bad">{err}</span>}
+      {creating && (
+        <div className="modal-backdrop">
+          <div className="modal-dialog" style={{ maxWidth: 520 }}>
+            <div className="modal-header">
+              <div>
+                <h3>Register New Patient</h3>
+                <p className="modal-subtitle">Add outpatient record with mobile number and allergy tracking.</p>
+              </div>
+              <button type="button" className="modal-close-btn" onClick={() => setCreating(false)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <div className="form-col" style={{ marginBottom: 14 }}>
+                <label>Patient Full Name *</label>
+                <input
+                  data-testid={`${testid}-new-name`}
+                  placeholder="e.g. Ramesh Kumar"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+              <div className="form-col" style={{ marginBottom: 14 }}>
+                <label>Mobile / Phone Number</label>
+                <PhoneInput
+                  value={phone}
+                  onChange={(formatted) => setPhone(formatted)}
+                  placeholder="Enter mobile number"
+                  testid={`${testid}-new-phone`}
+                />
+              </div>
+              <div className="form-col">
+                <label>Known Allergies (optional, comma-separated)</label>
+                <input
+                  data-testid={`${testid}-new-allergies`}
+                  placeholder="e.g. Penicillin, Sulfa drugs, Aspirin"
+                  value={allergies}
+                  onChange={(e) => setAllergies(e.target.value)}
+                />
+              </div>
+              {err && <div className="notice err" style={{ marginTop: 12 }}>{err}</div>}
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn-outline" onClick={() => setCreating(false)}>Cancel</button>
+              <button
+                type="button"
+                className="btn-primary-teal"
+                data-testid={`${testid}-new-save`}
+                disabled={!name.trim()}
+                onClick={create}
+              >
+                Save & Select Patient
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

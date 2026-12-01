@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { ExtractedLine, GRN, PO, PR } from "../api/types";
-import { errText, Field, ItemSearch, money, Notice, Table, today, type Msg } from "../components/ui";
+import { errText, Field, ItemSearch, money, Notice, PhoneInput, Table, today, type Msg } from "../components/ui";
 import { useRef_ } from "../store";
 
 interface BatchRow {
@@ -30,17 +30,17 @@ const emptyBatchRow = (): BatchRow => ({
   item_id: null,
   name: "",
   manufacturer: "",
-  hsn: "3004",
-  pack: "10x10",
+  hsn: "",
+  pack: "",
   unit_form: "Tablet",
   batch_no: "",
   mfg_date: "",
   expiry_date: "",
-  qty: "1",
-  free_qty: "0",
+  qty: "",
+  free_qty: "",
   rate: "",
   mrp: "",
-  gst_rate: "12",
+  gst_rate: "",
   discount_pct: "0",
   warnings: [],
 });
@@ -66,9 +66,22 @@ const fromExtracted = (l: ExtractedLine, itemName: string): BatchRow => ({
 });
 
 export default function PurchaseAndGRN() {
+  const { reload } = useRef_();
   const [tab, setTab] = useState<"reqs" | "pos" | "grn" | "history" | "returns">("grn");
   const [showNewPRModal, setShowNewPRModal] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [counts, setCounts] = useState({ prs: 0, pos: 0, grns: 0 });
+
+  useEffect(() => {
+    reload().catch(() => {});
+    Promise.all([
+      api.prs().catch(() => []),
+      api.pos().catch(() => []),
+      api.grns().catch(() => []),
+    ]).then(([prs, pos, grns]) => {
+      setCounts({ prs: prs.length, pos: pos.length, grns: grns.length });
+    });
+  }, [reload, refreshKey]);
 
   return (
     <div className="view-container">
@@ -78,31 +91,40 @@ export default function PurchaseAndGRN() {
         </div>
         <div className="action-buttons">
           <button className="btn-secondary" onClick={() => setShowNewPRModal(true)}>+ New Purchase Request</button>
-          <button className="btn-outline" onClick={() => setRefreshKey((k) => k + 1)}>Refresh</button>
+          <button className="btn-outline" onClick={() => { reload().catch(() => {}); setRefreshKey((k) => k + 1); }}>Refresh</button>
         </div>
       </div>
 
       <div className="tab-nav-bar">
-        <button className={tab === "reqs" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("reqs")}>Purchase Requests (10)</button>
-        <button className={tab === "pos" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("pos")}>Purchase Orders (12)</button>
+        <button className={tab === "reqs" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("reqs")}>Purchase Requests ({counts.prs})</button>
+        <button className={tab === "pos" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("pos")}>Purchase Orders ({counts.pos})</button>
         <button className={tab === "grn" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("grn")}>Receive Goods (New GRN)</button>
-        <button className={tab === "history" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("history")}>GRN Inward History (15)</button>
+        <button className={tab === "history" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("history")}>GRN Inward History ({counts.grns})</button>
         <button className={tab === "returns" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("returns")}>Purchase Returns</button>
       </div>
 
-      {tab === "grn" && <ReceiveGoodsGRN key={refreshKey} />}
+      {tab === "grn" && <ReceiveGoodsGRN key={refreshKey} onCreated={() => setRefreshKey((k) => k + 1)} />}
       {tab === "reqs" && <PurchaseRequestsTab key={refreshKey} onOpenNew={() => setShowNewPRModal(true)} />}
       {tab === "pos" && <PurchaseOrdersTab key={refreshKey} />}
       {tab === "history" && <GRNHistoryTab key={refreshKey} />}
       {tab === "returns" && <PurchaseReturnsTab key={refreshKey} />}
 
-      {showNewPRModal && <NewPurchaseRequestModal onClose={() => setShowNewPRModal(false)} />}
+      {showNewPRModal && (
+        <NewPurchaseRequestModal
+          onClose={() => setShowNewPRModal(false)}
+          onCreated={() => {
+            setShowNewPRModal(false);
+            setTab("reqs");
+            setRefreshKey((k) => k + 1);
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function ReceiveGoodsGRN() {
-  const { stores, vendors, itemById, storeOfType } = useRef_();
+function ReceiveGoodsGRN({ onCreated }: { onCreated?: () => void }) {
+  const { stores, vendors, categories, itemById, storeOfType } = useRef_();
   const [vendorId, setVendorId] = useState<number | "">("");
   const [storeId, setStoreId] = useState<number | "">("");
   const [invoiceNo, setInvoiceNo] = useState("");
@@ -192,6 +214,7 @@ function ReceiveGoodsGRN() {
       setInvoiceNo("");
       setSource("MANUAL");
       setExtractMsg(null);
+      onCreated?.();
     } catch (e) {
       setMsg({ kind: "err", text: errText(e) });
     } finally {
@@ -236,10 +259,10 @@ function ReceiveGoodsGRN() {
           </select>
         </div>
         <div className="form-col">
-          <label>Receiving Store *</label>
+          <label>Receiving Store / Rack *</label>
           <select data-testid="grn-store" value={storeId} onChange={(e) => setStoreId(e.target.value ? Number(e.target.value) : "")}>
-            <option value="">- Select Store -</option>
-            {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            <option value="">- Select Store / Rack -</option>
+            {stores.map((s) => <option key={s.id} value={s.id}>{s.name}{s.location ? ` (${s.location})` : ""}</option>)}
           </select>
         </div>
         <div className="form-col">
@@ -266,6 +289,34 @@ function ReceiveGoodsGRN() {
         </div>
       </div>
 
+      {(() => {
+        const selectedVendor = vendorId ? vendors.find((v) => v.id === vendorId) : null;
+        if (!selectedVendor) return null;
+        return (
+          <div
+            data-testid="grn-vendor-details"
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "18px",
+              padding: "10px 14px",
+              marginTop: "-4px",
+              marginBottom: "14px",
+              background: "#f8fafc",
+              border: "1px solid #e2e8f0",
+              borderRadius: "8px",
+              fontSize: "12.5px",
+              color: "#334155",
+            }}
+          >
+            <span><b>Supplier:</b> {selectedVendor.name}</span>
+            <span><b>Contact Person:</b> {selectedVendor.address || "—"}</span>
+            <span><b>Mobile:</b> {selectedVendor.phone || "—"}</span>
+            <span><b>GSTIN:</b> {selectedVendor.gstin || "—"}</span>
+          </div>
+        );
+      })()}
+
       <div className="table-header-bar">
         <h3>Received Medicine Batches ({rows.length} lines)</h3>
         <button type="button" className="btn-outline-sm" data-testid="grn-add-line" onClick={() => setRows((rs) => [...rs, emptyBatchRow()])}>
@@ -281,7 +332,7 @@ function ReceiveGoodsGRN() {
               <th>Manufacturer</th>
               <th>HSN</th>
               <th>Pack</th>
-              <th>Unit / Form *</th>
+              <th>Category / Form *</th>
               <th>Batch No *</th>
               <th>Mfg Date</th>
               <th>Expiry Date *</th>
@@ -325,12 +376,13 @@ function ReceiveGoodsGRN() {
                 <td><input className="input-sm narrow" placeholder="10x10" value={r.pack} onChange={(e) => patch(r.key, { pack: e.target.value })} /></td>
                 <td>
                   <select className="input-sm" value={r.unit_form} onChange={(e) => patch(r.key, { unit_form: e.target.value })}>
-                    <option value="Tablet">Tablet</option>
-                    <option value="Capsule">Capsule</option>
-                    <option value="Syrup">Syrup</option>
-                    <option value="Injection">Injection</option>
-                    <option value="Ointment">Ointment</option>
-                    <option value="Drops">Drops</option>
+                    <option value="">- Select -</option>
+                    {categories.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                    {r.unit_form && !categories.includes(r.unit_form) && (
+                      <option value={r.unit_form}>{r.unit_form}</option>
+                    )}
                   </select>
                 </td>
                 <td><input className="input-sm" data-testid="grn-batch" placeholder="Batch #" value={r.batch_no} onChange={(e) => patch(r.key, { batch_no: e.target.value })} /></td>
@@ -365,24 +417,102 @@ function ReceiveGoodsGRN() {
   );
 }
 
-function NewPurchaseRequestModal({ onClose }: { onClose: () => void }) {
-  const { vendors } = useRef_();
+function NewPurchaseRequestModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const { vendors, stores, items, categories, storeOfType, reload } = useRef_();
   const [vendorId, setVendorId] = useState<number | "">("");
   const [priority, setPriority] = useState("Normal");
+  const [supplierPhone, setSupplierPhone] = useState("");
   const [remarks, setRemarks] = useState("");
-  const [lines, setLines] = useState<Array<{ id: number; name: string; qty: number; notes: string }>>([
-    { id: 1, name: "", qty: 50, notes: "Strip / Box / Vial" }
+  const [busy, setBusy] = useState(false);
+  const [lines, setLines] = useState<Array<{ id: number; item_id?: number | null; name: string; qty: string; notes: string }>>([
+    { id: 1, item_id: null, name: "", qty: "", notes: "" }
   ]);
   const [msg, setMsg] = useState<Msg>(null);
 
-  const addLine = () => setLines([...lines, { id: lines.length + 1, name: "", qty: 10, notes: "" }]);
-  const updateLine = (idx: number, patch: Partial<{ name: string; qty: number; notes: string }>) => {
+  useEffect(() => {
+    reload().catch(() => {});
+  }, [reload]);
+
+  const selectedVendor = vendorId ? vendors.find((v) => v.id === vendorId) : null;
+
+  const onVendorChange = (idStr: string) => {
+    if (!idStr) {
+      setVendorId("");
+      setSupplierPhone("");
+      return;
+    }
+    const id = Number(idStr);
+    setVendorId(id);
+    const matched = vendors.find((v) => v.id === id);
+    setSupplierPhone(matched?.phone ?? "");
+  };
+
+  const addLine = () => setLines([...lines, { id: Date.now() + Math.random(), item_id: null, name: "", qty: "", notes: "" }]);
+  const removeLine = (idx: number) => {
+    if (lines.length > 1) {
+      setLines(lines.filter((_, i) => i !== idx));
+    } else {
+      setLines([{ id: Date.now(), item_id: null, name: "", qty: "", notes: "" }]);
+    }
+  };
+  const updateLine = (idx: number, patch: Partial<{ item_id: number | null; name: string; qty: string; notes: string }>) => {
     setLines(lines.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
   };
 
-  const submit = () => {
-    setMsg({ kind: "ok", text: "Purchase request created and queued for PO approval" });
-    setTimeout(onClose, 1200);
+  const submit = async () => {
+    const validLines = lines.filter((l) => (l.item_id || l.name.trim()) && Number(l.qty) > 0);
+    if (!validLines.length) {
+      setMsg({ kind: "err", text: "Please select a medicine from Medicine Master and enter required quantity." });
+      return;
+    }
+    const targetStoreId = storeOfType("MAIN")?.id ?? stores[0]?.id;
+    if (!targetStoreId) {
+      setMsg({ kind: "err", text: "No active store found." });
+      return;
+    }
+
+    setBusy(true);
+    setMsg(null);
+    try {
+      const resolvedLines: Array<{ item_id: number; qty: number }> = [];
+      for (const l of validLines) {
+        let itemId = l.item_id ?? null;
+        if (!itemId) {
+          const q = l.name.trim().toLowerCase();
+          const existing = items.find(
+            (it) => it.brand_name.toLowerCase() === q || it.generic_name.toLowerCase() === q
+          );
+          if (!existing) {
+            setMsg({ kind: "err", text: `Medicine "${l.name}" not found in Settings -> Medicine Master. Please add it under Settings first.` });
+            setBusy(false);
+            return;
+          }
+          itemId = existing.id;
+        }
+        resolvedLines.push({ item_id: itemId, qty: Number(l.qty) });
+      }
+
+      const pr = await api.createPR({
+        store_id: targetStoreId,
+        requested_by: selectedVendor ? `${selectedVendor.name} (${priority})` : `Pharmacist (${priority})`,
+        notes: remarks.trim() || null,
+        lines: resolvedLines,
+      });
+      setMsg({ kind: "ok", text: `Purchase request ${pr.pr_no} created and queued for PO approval` });
+      setTimeout(onCreated, 600);
+    } catch (e) {
+      setMsg({ kind: "err", text: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shareViaWhatsApp = () => {
+    const rawDigits = supplierPhone.replace(/\D/g, "");
+    const waUrl = rawDigits
+      ? `https://wa.me/${rawDigits}?text=${encodeURIComponent("Purchase Request: " + remarks)}`
+      : `https://wa.me/?text=${encodeURIComponent("Purchase Request: " + remarks)}`;
+    window.open(waUrl, "_blank");
   };
 
   return (
@@ -399,7 +529,7 @@ function NewPurchaseRequestModal({ onClose }: { onClose: () => void }) {
           <div className="form-row-2">
             <div className="form-col">
               <label>Supplier Name *</label>
-              <select value={vendorId} onChange={(e) => setVendorId(e.target.value ? Number(e.target.value) : "")}>
+              <select value={vendorId} onChange={(e) => onVendorChange(e.target.value)}>
                 <option value="">- Select Supplier * -</option>
                 {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               </select>
@@ -414,6 +544,37 @@ function NewPurchaseRequestModal({ onClose }: { onClose: () => void }) {
             </div>
           </div>
 
+          <div className="form-col" style={{ marginTop: 12 }}>
+            <label>Supplier WhatsApp / Mobile Number</label>
+            <PhoneInput
+              value={supplierPhone}
+              onChange={(formatted) => setSupplierPhone(formatted)}
+              placeholder="e.g. 9876543210"
+            />
+          </div>
+
+          {selectedVendor && (
+            <div
+              data-testid="pr-vendor-details"
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                gap: "10px",
+                padding: "10px 14px",
+                marginTop: "12px",
+                background: "#f8fafc",
+                border: "1px solid #e2e8f0",
+                borderRadius: "8px",
+                fontSize: "12.5px",
+                color: "#334155",
+              }}
+            >
+              <div><span style={{ color: "#64748b", display: "block", fontSize: "11px" }}>Contact Person</span><b>{selectedVendor.address || "—"}</b></div>
+              <div><span style={{ color: "#64748b", display: "block", fontSize: "11px" }}>Mobile / Phone</span><b>{selectedVendor.phone || "—"}</b></div>
+              <div><span style={{ color: "#64748b", display: "block", fontSize: "11px" }}>GST Number</span><b>{selectedVendor.gstin || "—"}</b></div>
+            </div>
+          )}
+
           <div className="modal-section-header">
             <h4>Medicines & Supplies ({lines.length} item):</h4>
             <button type="button" className="btn-outline-sm" onClick={addLine}>+ Add Medicine / Item</button>
@@ -425,37 +586,73 @@ function NewPurchaseRequestModal({ onClose }: { onClose: () => void }) {
                 <th style={{ width: 30 }}>#</th>
                 <th>Medicine Name *</th>
                 <th style={{ width: 110 }}>Required Qty *</th>
-                <th>Item Notes / Specs</th>
+                <th>Category / Form</th>
+                <th style={{ width: 45, textAlign: "center" }}>Action</th>
               </tr>
             </thead>
             <tbody>
               {lines.map((l, idx) => (
                 <tr key={l.id}>
                   <td>{idx + 1}</td>
-                  <td>
-                    <input
-                      className="input-sm full-width"
-                      placeholder="e.g. Amoxicillin 500mg, Paracetamol..."
-                      value={l.name}
-                      onChange={(e) => updateLine(idx, { name: e.target.value })}
-                    />
+                  <td style={{ minWidth: 220 }}>
+                    {l.item_id ? (
+                      <div className="item-badge-row">
+                        <b>{l.name}</b>
+                        <button
+                          type="button"
+                          className="link-btn"
+                          onClick={() => updateLine(idx, { item_id: null, name: "" })}
+                        >
+                          change
+                        </button>
+                      </div>
+                    ) : (
+                      <ItemSearch
+                        testid="pr-item"
+                        onPick={(it) => updateLine(idx, {
+                          item_id: it.id,
+                          name: it.brand_name,
+                          notes: it.dosage_form || ""
+                        })}
+                      />
+                    )}
                   </td>
                   <td>
                     <input
                       type="number"
                       className="input-sm full-width"
                       min={1}
+                      placeholder="Qty"
                       value={l.qty}
-                      onChange={(e) => updateLine(idx, { qty: Number(e.target.value) || 1 })}
+                      onChange={(e) => updateLine(idx, { qty: e.target.value })}
                     />
                   </td>
                   <td>
-                    <input
+                    <select
                       className="input-sm full-width"
-                      placeholder="e.g. Strip / Box / Vial"
+                      data-testid="pr-item-category"
                       value={l.notes}
                       onChange={(e) => updateLine(idx, { notes: e.target.value })}
-                    />
+                    >
+                      <option value="">- Select Category -</option>
+                      {categories.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                      {l.notes && !categories.includes(l.notes) && (
+                        <option value={l.notes}>{l.notes}</option>
+                      )}
+                    </select>
+                  </td>
+                  <td style={{ textAlign: "center", verticalAlign: "middle" }}>
+                    <button
+                      type="button"
+                      className="btn-del"
+                      title={lines.length > 1 ? "Remove medicine" : "Clear medicine"}
+                      onClick={() => removeLine(idx)}
+                      style={{ fontSize: 16, cursor: "pointer", color: "#ef4444", border: "none", background: "transparent" }}
+                    >
+                      ✕
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -476,10 +673,12 @@ function NewPurchaseRequestModal({ onClose }: { onClose: () => void }) {
         </div>
         <div className="modal-footer">
           <button className="btn-outline" onClick={onClose}>Cancel</button>
-          <button className="btn-whatsapp" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent("Purchase Request: " + remarks)}`, "_blank")}>
+          <button className="btn-whatsapp" onClick={shareViaWhatsApp}>
             💬 Share via WhatsApp
           </button>
-          <button className="btn-primary-teal" onClick={submit}>Submit Requisition</button>
+          <button className="btn-primary-teal" disabled={busy} onClick={submit}>
+            {busy ? "Submitting..." : "Submit Requisition"}
+          </button>
         </div>
       </div>
     </div>
@@ -487,6 +686,7 @@ function NewPurchaseRequestModal({ onClose }: { onClose: () => void }) {
 }
 
 function PurchaseRequestsTab({ onOpenNew }: { onOpenNew: () => void }) {
+  const { stores } = useRef_();
   const [prs, setPrs] = useState<PR[]>([]);
   useEffect(() => { api.prs().then(setPrs).catch(() => setPrs([])); }, []);
 
@@ -497,15 +697,18 @@ function PurchaseRequestsTab({ onOpenNew }: { onOpenNew: () => void }) {
         <button className="btn-primary-teal" onClick={onOpenNew}>+ New Requisition</button>
       </div>
       <Table head={["PR #", "Store", "Status", "Items", "Actions"]}>
-        {prs.map((p) => (
-          <tr key={p.id}>
-            <td><b>{p.pr_no}</b></td>
-            <td>Store #{p.store_id}</td>
-            <td><span className="badge-pill active">{p.status}</span></td>
-            <td>{p.lines.length} items</td>
-            <td><button className="btn-outline-sm">Convert to PO</button></td>
-          </tr>
-        ))}
+        {prs.map((p) => {
+          const storeName = stores.find((s) => s.id === p.store_id)?.name ?? `Store #${p.store_id}`;
+          return (
+            <tr key={p.id}>
+              <td><b>{p.pr_no}</b></td>
+              <td>{storeName}</td>
+              <td><span className="badge-pill active">{p.status}</span></td>
+              <td>{p.lines.length} items</td>
+              <td><button className="btn-outline-sm">Convert to PO</button></td>
+            </tr>
+          );
+        })}
         {prs.length === 0 && <tr><td colSpan={5} className="muted">No requisitions created yet. Click "+ New Purchase Request" above.</td></tr>}
       </Table>
     </div>
@@ -544,7 +747,7 @@ function GRNHistoryTab() {
       <div className="table-header-bar">
         <h3>GRN Inward History ({history.length})</h3>
       </div>
-      <Table head={["GRN #", "Invoice #", "Source", "Lines", "Total Amount", "Date"]}>
+      <Table head={["GRN #", "Invoice #", "Source", "Lines", { label: "Total Amount", num: true }, "Date"]}>
         {history.map((g) => (
           <tr key={g.id}>
             <td><b>{g.grn_no}</b></td>
@@ -591,10 +794,10 @@ function PurchaseReturnsTab() {
     <div className="card-box">
       <h3>Purchase Returns / Debit Notes</h3>
       <div className="form-row-3" style={{ margin: "16px 0" }}>
-        <Field label="Store">
+        <Field label="Store / Rack">
           <select value={store} onChange={(e) => setStore(e.target.value ? Number(e.target.value) : "")}>
-            <option value="">— Select Store —</option>
-            {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            <option value="">— Select Store / Rack —</option>
+            {stores.map((s) => <option key={s.id} value={s.id}>{s.name}{s.location ? ` (${s.location})` : ""}</option>)}
           </select>
         </Field>
         <Field label="Vendor">

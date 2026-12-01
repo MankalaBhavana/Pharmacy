@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { PayMode, Patient, Rx, Sale, Warning } from "../api/types";
 import { Cart, lineGross, PatientPicker, type CartLine } from "../components/Cart";
-import { Card, errText, Field, money, Notice, type Msg } from "../components/ui";
+import { Card, errText, money, Notice, type Msg } from "../components/ui";
 import { useRef_ } from "../store";
 
 interface PayRow { mode: PayMode; amount: string }
 
-export default function OpDispense() {
+export default function OpDispense({ embedded = false }: { embedded?: boolean }) {
   const { stores, storeOfType, itemById } = useRef_();
   const [storeId, setStoreId] = useState<number | undefined>();
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -81,69 +81,230 @@ export default function OpDispense() {
   };
 
   return (
-    <div className="grid-main">
-      <div>
-        <Card title="Patient / prescription">
-          <div className="row">
-            <Field label="Store">
-              <select data-testid="op-store" value={storeId ?? ""} onChange={(e) => setStoreId(Number(e.target.value))}>
-                {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </Field>
-            <Field label="Patient (optional for OTC)"><PatientPicker value={patient} onChange={setPatient} testid="op-patient" /></Field>
-            {!patient && <Field label="Walk-in customer"><input data-testid="op-customer" value={customer} onChange={(e) => setCustomer(e.target.value)} /></Field>}
-            <Field label={scheduled ? "Prescriber (required)" : "Prescriber"}><input data-testid="op-doctor" value={doctor} onChange={(e) => setDoctor(e.target.value)} /></Field>
+    <div className={embedded ? "" : "view-container"}>
+      {!embedded && (
+        <div className="header-actions-bar">
+          <div className="breadcrumbs">
+            <span>HospAI</span> / <span>Pharmacy</span> / <span className="current">Dispense</span>
           </div>
-          {rxs.length > 0 && (
-            <div className="row">
-              <Field label="Open prescriptions">
-                <select data-testid="op-rx" value={rxId ?? ""} onChange={(e) => setRxId(e.target.value ? Number(e.target.value) : null)}>
-                  <option value="">— select —</option>
-                  {rxs.map((r) => <option key={r.id} value={r.id}>{r.rx_no} · Dr {r.doctor_name} · {r.lines.length} items</option>)}
-                </select>
-              </Field>
-              <button data-testid="op-rx-load" disabled={!rxId} onClick={loadRx}>Load prescription</button>
-            </div>
-          )}
-        </Card>
-        <Card title="Items"><Cart lines={lines} setLines={setLines} storeId={storeId} testid="op-cart" /></Card>
-      </div>
-      <div>
-        <Card title="Bill">
-          <dl className="totals" data-testid="op-totals">
-            <dt>Gross (MRP, incl. GST)</dt><dd>{money(totals.gross)}</dd>
-            <dt>Bill discount %</dt>
-            <dd><input type="number" min={0} max={100} className="narrow" data-testid="op-bill-disc" value={billPct} onChange={(e) => setBillPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} /></dd>
-            <dt>Round-off</dt><dd>{totals.roundOff >= 0 ? "+" : ""}{totals.roundOff.toFixed(2)}</dd>
-            <dt><b>Net payable</b></dt><dd data-testid="op-net"><b>{money(totals.net)}</b></dd>
-          </dl>
-          <h4>Payment (split allowed)</h4>
-          {pays.map((p, i) => (
-            <div className="row tight" key={i}>
-              <select data-testid="op-pay-mode" value={p.mode} onChange={(e) => setPays(pays.map((x, k) => (k === i ? { ...x, mode: e.target.value as PayMode } : x)))}>
-                <option value="CASH">Cash</option><option value="CARD">Card</option><option value="UPI">UPI</option><option value="CREDIT">Credit / Insurance</option>
-              </select>
-              <input type="number" min={0} data-testid="op-pay-amount" placeholder={pays.length === 1 ? String(totals.net) : "amount"} value={p.amount} onChange={(e) => setPays(pays.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)))} />
-              <button type="button" className="link" onClick={() => setPays(pays.map((x, k) => (k === i ? { ...x, amount: String(Math.max(0, totals.net - (paid - (Number(x.amount) || 0)))) } : x)))}>fill</button>
-              {pays.length > 1 && <button type="button" className="link danger" onClick={() => setPays(pays.filter((_, k) => k !== i))}>✕</button>}
-            </div>
-          ))}
-          <button type="button" className="link" data-testid="op-pay-add" onClick={() => setPays([...pays, { mode: "CARD", amount: "" }])}>+ split payment</button>
-          {pays.length > 1 && <p className={Math.abs(paid - totals.net) < 0.005 ? "ok" : "bad"}>Paid {money(paid)} of {money(totals.net)}</p>}
+          <div className="action-buttons">
+            <span className="dashboard-live-pill">● OP Counter Active</span>
+          </div>
+        </div>
+      )}
 
-          {warnings.length > 0 && (
-            <div className="notice warn" data-testid="op-warnings">
-              <b>⚠ Clinical warnings</b>
-              <ul>{warnings.map((w, i) => <li key={i}>{w.message}</li>)}</ul>
-              <button data-testid="op-ack" disabled={busy} onClick={() => dispense(true)}>Acknowledge &amp; dispense</button>
+      <div className="op-layout-grid">
+        <div className="op-left-column">
+          <div className="card-box" style={{ marginBottom: 16 }}>
+            <div className="table-header-bar" style={{ marginBottom: 14 }}>
+              <h3>Patient &amp; Prescription</h3>
+              <span className="badge-pill active">OP Counter</span>
             </div>
-          )}
-          <Notice msg={msg} testid="op-msg" />
-          <button className="primary wide" data-testid="op-dispense" disabled={busy || lines.length === 0 || !storeId} onClick={() => dispense(false)}>
-            {busy ? "Dispensing…" : "Dispense & generate invoice"}
-          </button>
-        </Card>
-        {invoice && <Invoice sale={invoice} />}
+
+            <div className="form-row-2">
+              <div className="form-col">
+                <label>Dispense Store / Rack *</label>
+                <select data-testid="op-store" value={storeId ?? ""} onChange={(e) => setStoreId(Number(e.target.value))}>
+                  {stores.map((s) => <option key={s.id} value={s.id}>{s.name}{s.location ? ` (${s.location})` : ""}</option>)}
+                </select>
+              </div>
+              <div className="form-col">
+                <label>{scheduled ? "Prescribing Doctor (required) *" : "Prescribing Doctor (optional)"}</label>
+                <input
+                  data-testid="op-doctor"
+                  placeholder="e.g. Dr. A. Sharma"
+                  value={doctor}
+                  onChange={(e) => setDoctor(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="form-row-2" style={{ marginTop: 14 }}>
+              <div className="form-col">
+                <label>Registered Patient (optional for OTC)</label>
+                <PatientPicker value={patient} onChange={setPatient} testid="op-patient" />
+              </div>
+              {!patient && (
+                <div className="form-col">
+                  <label>Walk-in Customer Name</label>
+                  <input
+                    data-testid="op-customer"
+                    placeholder="e.g. Walk-in Customer / Cash Sale"
+                    value={customer}
+                    onChange={(e) => setCustomer(e.target.value)}
+                  />
+                </div>
+              )}
+            </div>
+
+            {rxs.length > 0 && (
+              <div className="form-row-2" style={{ marginTop: 16, paddingTop: 14, borderTop: "1px dashed var(--line)" }}>
+                <div className="form-col">
+                  <label>Open Prescriptions ({rxs.length})</label>
+                  <select data-testid="op-rx" value={rxId ?? ""} onChange={(e) => setRxId(e.target.value ? Number(e.target.value) : null)}>
+                    <option value="">— select prescription to load —</option>
+                    {rxs.map((r) => <option key={r.id} value={r.id}>{r.rx_no} · Dr {r.doctor_name} · {r.lines.length} items</option>)}
+                  </select>
+                </div>
+                <div className="form-col" style={{ display: "flex", alignItems: "flex-end" }}>
+                  <button type="button" className="btn-secondary" data-testid="op-rx-load" disabled={!rxId} onClick={loadRx} style={{ width: "100%" }}>
+                    📋 Load Prescription Items
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="card-box">
+            <div className="table-header-bar" style={{ marginBottom: 12 }}>
+              <h3>Dispense Items ({lines.length})</h3>
+              <span className="count-text">FEFO batch allocation enabled</span>
+            </div>
+            <Cart lines={lines} setLines={setLines} storeId={storeId} testid="op-cart" />
+          </div>
+        </div>
+
+        <div className="op-right-column">
+          <div className="card-box op-bill-card">
+            <div className="table-header-bar" style={{ marginBottom: 14 }}>
+              <h3>Bill &amp; Settlement</h3>
+              <span className="badge-pill">INR ₹</span>
+            </div>
+
+            <div className="bill-summary-list" data-testid="op-totals">
+              <div className="bill-line">
+                <span>Gross (MRP, incl. GST)</span>
+                <b>{money(totals.gross)}</b>
+              </div>
+              <div className="bill-line">
+                <span>Bill Discount %</span>
+                <div className="bill-disc-wrap">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    className="input-sm"
+                    style={{ width: 65, textAlign: "right" }}
+                    data-testid="op-bill-disc"
+                    value={billPct}
+                    onChange={(e) => setBillPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
+                  />
+                  <span>%</span>
+                </div>
+              </div>
+              <div className="bill-line">
+                <span>Round-off</span>
+                <span>{totals.roundOff >= 0 ? "+" : ""}{totals.roundOff.toFixed(2)}</span>
+              </div>
+              <div className="bill-line bill-total-line">
+                <span>Net Payable</span>
+                <span className="bill-net-price" data-testid="op-net">{money(totals.net)}</span>
+              </div>
+            </div>
+
+            <div className="payment-section-box">
+              <div className="payment-section-header">
+                <h4>Payment Method</h4>
+                <button
+                  type="button"
+                  className="btn-outline-sm"
+                  data-testid="op-pay-add"
+                  onClick={() => setPays([...pays, { mode: "CARD", amount: "" }])}
+                >
+                  + Split
+                </button>
+              </div>
+
+              {pays.map((p, i) => (
+                <div className="pay-row" key={i}>
+                  <select
+                    className="input-sm"
+                    data-testid="op-pay-mode"
+                    value={p.mode}
+                    onChange={(e) => setPays(pays.map((x, k) => (k === i ? { ...x, mode: e.target.value as PayMode } : x)))}
+                    style={{ width: 110 }}
+                  >
+                    <option value="CASH">Cash</option>
+                    <option value="CARD">Card</option>
+                    <option value="UPI">UPI</option>
+                    <option value="CREDIT">Credit / Insurance</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    className="input-sm"
+                    style={{ flex: 1 }}
+                    data-testid="op-pay-amount"
+                    placeholder={pays.length === 1 ? String(totals.net) : "amount"}
+                    value={p.amount}
+                    onChange={(e) => setPays(pays.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)))}
+                  />
+                  <button
+                    type="button"
+                    className="btn-outline-sm"
+                    title="Fill remaining net amount"
+                    onClick={() => setPays(pays.map((x, k) => (k === i ? { ...x, amount: String(Math.max(0, totals.net - (paid - (Number(x.amount) || 0)))) } : x)))}
+                  >
+                    fill
+                  </button>
+                  {pays.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn-del"
+                      title="Remove split payment row"
+                      onClick={() => setPays(pays.filter((_, k) => k !== i))}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+
+              {pays.length > 1 && (
+                <div style={{ marginTop: 6, fontSize: 12 }}>
+                  <span className={Math.abs(paid - totals.net) < 0.005 ? "text-bold-green" : "text-danger"}>
+                    Paid {money(paid)} of {money(totals.net)}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {warnings.length > 0 && (
+              <div className="notice warn" data-testid="op-warnings" style={{ marginTop: 14 }}>
+                <b>⚠ Clinical Safety Alerts:</b>
+                <ul style={{ margin: "6px 0 8px 18px", padding: 0 }}>
+                  {warnings.map((w, i) => <li key={i}>{w.message}</li>)}
+                </ul>
+                <button
+                  type="button"
+                  className="btn-primary-teal"
+                  style={{ width: "100%", background: "#d97706" }}
+                  data-testid="op-ack"
+                  disabled={busy}
+                  onClick={() => dispense(true)}
+                >
+                  Acknowledge Alerts &amp; Dispense
+                </button>
+              </div>
+            )}
+
+            <div style={{ marginTop: 12 }}>
+              <Notice msg={msg} testid="op-msg" />
+            </div>
+
+            <button
+              className="btn-primary-teal"
+              style={{ width: "100%", marginTop: 14, padding: "12px", fontSize: 14 }}
+              data-testid="op-dispense"
+              disabled={busy || lines.length === 0 || !storeId}
+              onClick={() => dispense(false)}
+            >
+              {busy ? "Dispensing Medication…" : "Dispense & Generate Invoice"}
+            </button>
+          </div>
+
+          {invoice && <Invoice sale={invoice} />}
+        </div>
       </div>
     </div>
   );

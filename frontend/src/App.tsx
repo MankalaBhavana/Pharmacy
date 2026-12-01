@@ -1,9 +1,9 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import logo from "./assets/logo.jpg";
+import Dispense from "./views/Dispense";
 import InsuranceClaims from "./views/InsuranceClaims";
 import Inventory from "./views/Inventory";
-import IpDispense from "./views/IpDispense";
-import OpDispense from "./views/OpDispense";
+import Login from "./views/Login";
 import Overview from "./views/Overview";
 import ProfitLossAnalysis from "./views/ProfitLossAnalysis";
 import PurchaseAndGRN from "./views/PurchaseAndGRN";
@@ -21,28 +21,74 @@ interface ViewItem {
 }
 
 const VIEWS: ViewItem[] = [
-  { id: "overview", label: "Dashboard", icon: "🏠", el: () => <Overview /> },
-  { id: "op", label: "OP Dispense", icon: "💊", el: () => <OpDispense /> },
-  { id: "ip", label: "IP Dispense", icon: "🛏", el: () => <IpDispense /> },
-  { id: "inventory", label: "Inventory / Stock", icon: "📦", el: () => <Inventory /> },
-  { id: "grn", label: "Purchase & GRN", icon: "🛒", el: () => <PurchaseAndGRN /> },
-  { id: "suppliers", label: "Suppliers", icon: "👥", el: () => <Suppliers /> },
-  { id: "insurance", label: "Insurance Claims", icon: "🛡️", el: () => <InsuranceClaims /> },
-  { id: "reports", label: "Reports", icon: "📊", el: () => <Reports /> },
-  { id: "profit", label: "Profit & Loss Analysis", icon: "📈", el: () => <ProfitLossAnalysis /> },
-  { id: "settings", label: "Settings", icon: "⚙️", el: () => <Settings /> },
+  { id: "overview", label: "Dashboard", icon: "dashboard", el: () => <Overview /> },
+  { id: "dispense", label: "Dispense", icon: "medication", el: () => <Dispense initialTab="op" /> },
+  { id: "inventory", label: "Inventory / Stock", icon: "inventory_2", el: () => <Inventory /> },
+  { id: "grn", label: "Purchase & GRN", icon: "shopping_cart", el: () => <PurchaseAndGRN /> },
+  { id: "suppliers", label: "Suppliers", icon: "local_shipping", el: () => <Suppliers /> },
+  { id: "insurance", label: "Insurance Claims", icon: "verified_user", el: () => <InsuranceClaims /> },
+  { id: "reports", label: "Reports", icon: "bar_chart", el: () => <Reports /> },
+  { id: "profit", label: "Profit & Loss Analysis", icon: "trending_up", el: () => <ProfitLossAnalysis /> },
+  { id: "settings", label: "Settings", icon: "settings", el: () => <Settings /> },
   // Backward compatibility aliases for test suite
-  { id: "dashboard", label: "Dashboard", icon: "🏠", el: () => <Overview />, hidden: true },
-  { id: "drugs", label: "Drug Master", icon: "⚙️", el: () => <Settings />, hidden: true },
-  { id: "returns", label: "Returns", icon: "↩", el: () => <Returns />, hidden: true },
+  { id: "op", label: "OP Dispense", icon: "medication", el: () => <Dispense initialTab="op" />, hidden: true },
+  { id: "ip", label: "IP Dispense", icon: "bed", el: () => <Dispense initialTab="ip" />, hidden: true },
+  { id: "dashboard", label: "Dashboard", icon: "dashboard", el: () => <Overview />, hidden: true },
+  { id: "drugs", label: "Drug Master", icon: "settings", el: () => <Settings />, hidden: true },
+  { id: "returns", label: "Returns", icon: "undo", el: () => <Returns />, hidden: true },
 ];
 
 export default function App() {
-  const [view, setView] = useState(() => window.location.hash.slice(1) || "overview");
+  const getInitialAuth = () => {
+    const hash = window.location.hash.slice(1);
+    if (hash === "login") return false;
+    if (localStorage.getItem("hospai_logged_out") === "true") return false;
+    if (!hash && !localStorage.getItem("hospai_authenticated")) return false;
+    return true;
+  };
+
+  const [isAuthenticated, setIsAuthenticated] = useState(getInitialAuth);
+  const [view, setView] = useState(() => {
+    const hash = window.location.hash.slice(1);
+    if (!hash) return getInitialAuth() ? "overview" : "login";
+    return hash;
+  });
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const hash = window.location.hash.slice(1);
+      if (hash === "login") {
+        setIsAuthenticated(false);
+      }
+      setView(hash || (isAuthenticated ? "overview" : "login"));
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [isAuthenticated]);
+
   const go = (id: string) => {
     window.location.hash = id;
     setView(id);
   };
+
+  const handleLogin = () => {
+    localStorage.removeItem("hospai_logged_out");
+    localStorage.setItem("hospai_authenticated", "true");
+    setIsAuthenticated(true);
+    go("overview");
+  };
+
+  const handleSignOut = () => {
+    localStorage.setItem("hospai_logged_out", "true");
+    localStorage.removeItem("hospai_authenticated");
+    setIsAuthenticated(false);
+    go("login");
+  };
+
+  if (!isAuthenticated || view === "login") {
+    return <Login onLogin={handleLogin} />;
+  }
+
   const current = VIEWS.find((v) => v.id === view) ?? VIEWS[0]!;
 
   return (
@@ -52,10 +98,10 @@ export default function App() {
           <img src={logo} alt="HospAI Logo" className="brand-logo-img" />
           <div className="brand-header-text">
             <div className="brand-title-wrap">
-              <span className="brand-title-white">Hosp</span>
+              <span className="brand-title-main">Hosp</span>
               <span className="brand-title-red">AI</span>
             </div>
-            <span className="brand-subtitle">AI-Driven Healthcare Optimization</span>
+            <span className="brand-subtitle">Hospital Pharmacy</span>
           </div>
         </div>
 
@@ -67,7 +113,13 @@ export default function App() {
               className={v.id === current.id ? "nav active" : "nav"}
               onClick={() => go(v.id)}
             >
-              <span className="ico" aria-hidden>{v.icon}</span>
+              <span
+                className="material-symbols-outlined ico"
+                style={v.id === current.id ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                aria-hidden
+              >
+                {v.icon}
+              </span>
               <span className="nav-label">{v.label}</span>
             </button>
           ))}
@@ -85,8 +137,8 @@ export default function App() {
         </nav>
 
         <div className="sidebar-bottom-section">
-          <button className="nav-bottom-btn" onClick={() => alert("Logged out")}>
-            <span className="ico">↪</span>
+          <button className="nav-bottom-btn" data-testid="sign-out-btn" onClick={handleSignOut}>
+            <span className="material-symbols-outlined ico" aria-hidden>logout</span>
             <span>Sign out</span>
           </button>
         </div>

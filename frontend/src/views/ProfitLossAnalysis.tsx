@@ -49,8 +49,8 @@ export default function ProfitLossAnalysis() {
           <div className="kpi-icon-pill icon-blue">💰</div>
           <div className="kpi-info">
             <span className="kpi-label">TOTAL PROFIT (MTD)</span>
-            <b className="kpi-val">{money(data?.total_profit ?? 5057)}</b>
-            <small className="kpi-meta">Today: {money(data?.today_profit ?? 0)} · {data?.profit_margin_pct ?? 35.2}% margin</small>
+            <b className="kpi-val">{money(data?.total_profit ?? 0)}</b>
+            <small className="kpi-meta">Today: {money(data?.today_profit ?? 0)} · {data?.profit_margin_pct ?? 0}% margin</small>
           </div>
         </div>
 
@@ -58,8 +58,8 @@ export default function ProfitLossAnalysis() {
           <div className="kpi-icon-pill icon-cyan">%</div>
           <div className="kpi-info">
             <span className="kpi-label">AVG SUPPLIER MARGIN</span>
-            <b className="kpi-val">{data?.avg_supplier_margin ?? 24.5}%</b>
-            <small className="kpi-meta">Median of {data?.medicine_count ?? 22} medicines · 0 below cost</small>
+            <b className="kpi-val">{data?.avg_supplier_margin ?? 0}%</b>
+            <small className="kpi-meta">Median of {data?.medicine_count ?? 0} medicines · 0 below cost</small>
           </div>
         </div>
 
@@ -67,8 +67,8 @@ export default function ProfitLossAnalysis() {
           <div className="kpi-icon-pill icon-green">🏆</div>
           <div className="kpi-info">
             <span className="kpi-label">TOP PERFORMING MEDICINE</span>
-            <b className="kpi-val-text">{data?.top_performing?.name || "MONTEZOOM L TAB"}</b>
-            <small className="kpi-meta">{money(data?.top_performing?.profit ?? 3056)} profit · {data?.top_performing?.units_sold ?? 20} sold</small>
+            <b className="kpi-val-text">{data?.top_performing?.name || "None"}</b>
+            <small className="kpi-meta">{money(data?.top_performing?.profit ?? 0)} profit · {data?.top_performing?.units_sold ?? 0} sold</small>
           </div>
         </div>
 
@@ -153,22 +153,26 @@ export default function ProfitLossAnalysis() {
           </div>
 
           <div className="trends-list">
-            {(data?.trends ?? items.slice(0, 7)).map((t: ProfitItem, idx: number) => {
-              const maxProfit = data?.trends?.[0]?.profit || 3056 || 1;
-              const pct = Math.min(100, Math.max(15, Math.round((t.profit / maxProfit) * 100)));
-              return (
-                <div className="trend-row" key={t.id || idx}>
-                  <div className="trend-info">
-                    <span className="trend-name">{t.medicine_name}</span>
-                    <span className="trend-val">{money(t.profit)}</span>
+            {(data?.trends ?? items.slice(0, 7)).length === 0 ? (
+              <p className="muted" style={{ fontSize: 13, textAlign: "center", padding: "20px 0" }}>No profit trends recorded yet.</p>
+            ) : (
+              (data?.trends ?? items.slice(0, 7)).map((t: ProfitItem, idx: number) => {
+                const maxProfit = data?.trends?.[0]?.profit || 1;
+                const pct = Math.min(100, Math.max(15, Math.round((t.profit / maxProfit) * 100)));
+                return (
+                  <div className="trend-row" key={t.id || idx}>
+                    <div className="trend-info">
+                      <span className="trend-name">{t.medicine_name}</span>
+                      <span className="trend-val">{money(t.profit)}</span>
+                    </div>
+                    <div className="trend-progress-track">
+                      <div className="trend-progress-bar" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="trend-sub">{t.units_sold} units sold</span>
                   </div>
-                  <div className="trend-progress-track">
-                    <div className="trend-progress-bar" style={{ width: `${pct}%` }} />
-                  </div>
-                  <span className="trend-sub">{t.units_sold} units sold</span>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
       </div>

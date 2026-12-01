@@ -13,9 +13,13 @@ def test_sidebar_navigation_and_overview(ui):
         ui.visible(kpi)
     assert "Cash" in ui.text("payment-summary") and "Credit / Insurance" in ui.text("payment-summary")
     assert "0-30 days" in ui.text("expiry-buckets") and "61-90 days" in ui.text("expiry-buckets")
-    for view in ("overview", "op", "ip", "inventory", "grn", "suppliers", "insurance", "reports", "profit", "settings"):
+    for view in ("overview", "dispense", "inventory", "grn", "suppliers", "insurance", "reports", "profit", "settings"):
         ui.click(f"nav-{view}")
         ui.visible(f"view-{view}")
+    ui.click("nav-dispense")
+    ui.visible("view-op")
+    ui.click("dispense-tab-ip")
+    ui.visible("view-ip")
 
 
 def test_create_item_in_drug_master(ui, seed):

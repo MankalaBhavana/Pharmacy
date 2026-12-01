@@ -95,11 +95,19 @@ export function ItemSearch({ storeId, onPick, testid }: { storeId?: number; onPi
   );
 }
 
-export function Table({ head, children, testid }: { head: string[]; children: ReactNode; testid?: string }) {
+export function Table({ head, children, testid }: { head: Array<string | { label: string; num?: boolean }>; children: ReactNode; testid?: string }) {
   return (
     <div className="table-wrap">
       <table data-testid={testid}>
-        <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+        <thead>
+          <tr>
+            {head.map((h) => {
+              const label = typeof h === "string" ? h : h.label;
+              const isNum = typeof h === "object" && h.num;
+              return <th key={label} className={isNum ? "num" : undefined}>{label}</th>;
+            })}
+          </tr>
+        </thead>
         <tbody>{children}</tbody>
       </table>
     </div>
@@ -107,3 +115,4 @@ export function Table({ head, children, testid }: { head: string[]; children: Re
 }
 
 export const today = (): string => new Date().toISOString().slice(0, 10);
+export { PhoneInput } from "./PhoneInput";

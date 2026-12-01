@@ -1,16 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { Vendor } from "../api/types";
-import { errText, Notice, type Msg } from "../components/ui";
-
-const DEFAULT_SUPPLIERS = [
-  { name: "Medplus pharma", contact: "keerthan", phone: "+91 9876543211", gstin: "" },
-  { name: "Sri Sai Pharma Distributors", contact: "-", phone: "+91 9876500000", gstin: "" },
-  { name: "kavya pharmas", contact: "sales executive", phone: "+91 9898980000", gstin: "" },
-  { name: "mankala", contact: "bhavana", phone: "+91 6309702279", gstin: "" },
-];
+import { errText, Notice, PhoneInput, type Msg } from "../components/ui";
+import { useRef_ } from "../store";
 
 export default function Suppliers() {
+  const { reload: reloadRef } = useRef_();
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [search, setSearch] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -18,23 +13,12 @@ export default function Suppliers() {
   const [ledgerVendor, setLedgerVendor] = useState<Vendor | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
 
-  const load = () => {
-    api.vendors().then(async (vs) => {
-      if (vs.length === 0) {
-        // Auto-seed default suppliers from interface screenshot
-        for (const s of DEFAULT_SUPPLIERS) {
-          try {
-            await api.createVendor({ name: s.name, phone: s.phone, gstin: s.gstin, address: s.contact });
-          } catch { /* ignore duplicates */ }
-        }
-        api.vendors().then(setVendors).catch(() => setVendors([]));
-      } else {
-        setVendors(vs);
-      }
-    }).catch((e) => setMsg({ kind: "err", text: errText(e) }));
-  };
+  const load = useCallback(() => {
+    api.vendors().then(setVendors).catch((e) => setMsg({ kind: "err", text: errText(e) }));
+    reloadRef().catch(() => {});
+  }, [reloadRef]);
 
-  useEffect(load, []);
+  useEffect(load, [load]);
 
   const filtered = vendors.filter((v) => {
     const q = search.toLowerCase();
@@ -174,7 +158,11 @@ function SupplierModal({ vendor, onClose, onSaved }: { vendor: Vendor | null; on
             </div>
             <div className="form-col">
               <label>Phone / Mobile</label>
-              <input placeholder="+91 9876543210" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <PhoneInput
+                value={phone}
+                onChange={(formatted) => setPhone(formatted)}
+                placeholder="Enter mobile number"
+              />
             </div>
           </div>
           <div className="form-col" style={{ marginTop: 12 }}>

@@ -58,6 +58,20 @@ def update_item(item_id: int, body: ItemIn, s: Session = Depends(get_session)):
     return it
 
 
+@router.delete("/items/{item_id}", status_code=204)
+def delete_item(item_id: int, s: Session = Depends(get_session)):
+    it = s.get(Item, item_id)
+    if not it:
+        raise NotFound("Item not found")
+    has_batches = s.scalar(select(func.count(Batch.id)).where(Batch.item_id == item_id))
+    if has_batches:
+        it.is_active = False
+        s.flush()
+        return
+    s.delete(it)
+    s.flush()
+
+
 @router.get("/items/lookup", response_model=list[ItemLookup])
 def lookup_items(q: str = "", store_id: int | None = None, s: Session = Depends(get_session)):
     """POS search: matches brand/generic/code and returns usable (non-expired) stock + next-FEFO MRP."""
@@ -123,6 +137,30 @@ def list_stores(s: Session = Depends(get_session)):
 @router.post("/stores", response_model=StoreOut, status_code=201)
 def create_store(body: StoreIn, s: Session = Depends(get_session)):
     return _save(s, Store(**body.model_dump()), "Store")
+
+
+@router.put("/stores/{store_id}", response_model=StoreOut)
+def update_store(store_id: int, body: StoreIn, s: Session = Depends(get_session)):
+    st = s.get(Store, store_id)
+    if not st:
+        raise NotFound("Store not found")
+    for k, val in body.model_dump().items():
+        setattr(st, k, val)
+    return _save(s, st, "Store")
+
+
+@router.delete("/stores/{store_id}", status_code=204)
+def delete_store(store_id: int, s: Session = Depends(get_session)):
+    st = s.get(Store, store_id)
+    if not st:
+        raise NotFound("Store not found")
+    if s.scalar(select(StockBalance).where(StockBalance.store_id == store_id).limit(1)):
+        raise ValidationFailed("Cannot delete store/rack that has stock balances")
+    s.delete(st)
+    try:
+        s.flush()
+    except IntegrityError as e:
+        raise ValidationFailed("Cannot delete store/rack because it is referenced by existing records") from e
 
 
 # ---- patients / admissions ----

@@ -1,64 +1,11 @@
 import { useState } from "react";
 import type { InsuranceClaim } from "../api/types";
-import { money, Notice, type Msg } from "../components/ui";
+import { money, Notice, PhoneInput, type Msg } from "../components/ui";
 
-const MOCK_CLAIMS: InsuranceClaim[] = [
-  {
-    id: 1,
-    claim_no: "CLM-202611-0012",
-    patient_name: "Ramesh Sharma (UHID-00104)",
-    payer_name: "Star Health & Allied Insurance",
-    policy_no: "SH-992384102",
-    approval_no: "AUTH-88231",
-    bill_amount: 14250,
-    claimed_amount: 14250,
-    approved_amount: 13800,
-    status: "Settled",
-    created_at: "2026-11-20T10:15:00",
-  },
-  {
-    id: 2,
-    claim_no: "CLM-202611-0045",
-    patient_name: "Priya Nair (UHID-00219)",
-    payer_name: "MediAssist TPA (ICICI Lombard)",
-    policy_no: "ICICI-GRP-44120",
-    approval_no: "AUTH-99120",
-    bill_amount: 8650,
-    claimed_amount: 8650,
-    approved_amount: 8650,
-    status: "Pre-Auth Approved",
-    created_at: "2026-11-24T14:30:00",
-  },
-  {
-    id: 3,
-    claim_no: "CLM-202611-0062",
-    patient_name: "Venkatesh Rao (UHID-00340)",
-    payer_name: "Vidal Health TPA",
-    policy_no: "VID-8812039",
-    approval_no: null,
-    bill_amount: 19800,
-    claimed_amount: 19800,
-    approved_amount: 0,
-    status: "Submitted",
-    created_at: "2026-11-25T09:45:00",
-  },
-  {
-    id: 4,
-    claim_no: "CLM-202611-0071",
-    patient_name: "Anita Deshmukh (UHID-00412)",
-    payer_name: "HDFC ERGO General Insurance",
-    policy_no: "HDFC-IND-55912",
-    approval_no: "QUERY-104",
-    bill_amount: 6200,
-    claimed_amount: 6200,
-    approved_amount: 0,
-    status: "Query Raised",
-    created_at: "2026-11-26T11:20:00",
-  },
-];
+const INITIAL_CLAIMS: InsuranceClaim[] = [];
 
 export default function InsuranceClaims() {
-  const [claims, setClaims] = useState<InsuranceClaim[]>(MOCK_CLAIMS);
+  const [claims, setClaims] = useState<InsuranceClaim[]>(INITIAL_CLAIMS);
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [showModal, setShowModal] = useState(false);
@@ -83,7 +30,7 @@ export default function InsuranceClaims() {
         </div>
         <div className="action-buttons">
           <button className="btn-secondary" onClick={() => setShowModal(true)}>+ New Pre-Auth / Claim</button>
-          <button className="btn-outline" onClick={() => setClaims([...MOCK_CLAIMS])}>Refresh</button>
+          <button className="btn-outline" onClick={() => setClaims([...INITIAL_CLAIMS])}>Refresh</button>
         </div>
       </div>
 
@@ -210,6 +157,7 @@ export default function InsuranceClaims() {
 
 function NewClaimModal({ onClose, onAdd }: { onClose: () => void; onAdd: (c: InsuranceClaim) => void }) {
   const [patient, setPatient] = useState("");
+  const [patientPhone, setPatientPhone] = useState("");
   const [payer, setPayer] = useState("Star Health & Allied Insurance");
   const [policy, setPolicy] = useState("");
   const [amount, setAmount] = useState("5000");
@@ -247,9 +195,19 @@ function NewClaimModal({ onClose, onAdd }: { onClose: () => void; onAdd: (c: Ins
           <button className="modal-close-btn" onClick={onClose}>✕</button>
         </div>
         <div className="modal-body">
-          <div className="form-col" style={{ marginBottom: 12 }}>
-            <label>Patient Name / UHID *</label>
-            <input placeholder="e.g. Ramesh Sharma (UHID-00104)" value={patient} onChange={(e) => setPatient(e.target.value)} />
+          <div className="form-row-2" style={{ marginBottom: 12 }}>
+            <div className="form-col">
+              <label>Patient Name / UHID *</label>
+              <input placeholder="e.g. Ramesh Sharma (UHID-00104)" value={patient} onChange={(e) => setPatient(e.target.value)} />
+            </div>
+            <div className="form-col">
+              <label>Patient Mobile Number</label>
+              <PhoneInput
+                value={patientPhone}
+                onChange={(formatted) => setPatientPhone(formatted)}
+                placeholder="Patient contact number"
+              />
+            </div>
           </div>
           <div className="form-row-2">
             <div className="form-col">

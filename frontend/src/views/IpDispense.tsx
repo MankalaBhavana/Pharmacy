@@ -54,8 +54,8 @@ export default function IpDispense() {
       {tab === "indents" && (
         <Card title={`Pending indents (${indents.length})`} actions={<button onClick={reload}>Refresh</button>}>
           <div className="row">
-            <Field label="Issue from store">
-              <select data-testid="ip-store" value={storeId ?? ""} onChange={(e) => setStoreId(Number(e.target.value))}>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+            <Field label="Issue from Store / Rack">
+              <select data-testid="ip-store" value={storeId ?? ""} onChange={(e) => setStoreId(Number(e.target.value))}>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}{s.location ? ` (${s.location})` : ""}</option>)}</select>
             </Field>
           </div>
           <Table head={["Indent", "Patient / ward", "Items (issued / requested)", "Status", ""]} testid="indent-table">
@@ -109,7 +109,7 @@ function Direct(p: {
             <option value="">— select —</option>{p.adms.map((a) => <option key={a.id} value={a.id}>{a.patient_name} · {a.ward}{a.bed ? "/" + a.bed : ""} · {a.admission_no}</option>)}
           </select>
         </Field>
-        <Field label="Issue from"><select data-testid="ipd-store" value={p.storeId ?? ""} onChange={(e) => p.setStoreId(Number(e.target.value))}>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+        <Field label="Issue from Store / Rack"><select data-testid="ipd-store" value={p.storeId ?? ""} onChange={(e) => p.setStoreId(Number(e.target.value))}>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}{s.location ? ` (${s.location})` : ""}</option>)}</select></Field>
         <Field label="Charge to">
           <select data-testid="ipd-charge" value={p.chargeTo} onChange={(e) => p.setChargeTo(e.target.value as "IPD" | "PAID")}><option value="IPD">IPD billing account</option><option value="PAID">Cash (patient pays now)</option></select>
         </Field>

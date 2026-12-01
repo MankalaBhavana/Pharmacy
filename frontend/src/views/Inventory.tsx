@@ -37,11 +37,11 @@ export default function Inventory() {
       {tab === "batches" && (
         <Card title="Stock by batch — earliest expiry is dispensed first">
           <div className="row">
-            <Field label="Store"><select data-testid="inv-store" value={storeId} onChange={(e) => setStoreId(e.target.value ? Number(e.target.value) : "")}><option value="">All stores</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+            <Field label="Store / Rack"><select data-testid="inv-store" value={storeId} onChange={(e) => setStoreId(e.target.value ? Number(e.target.value) : "")}><option value="">All stores / racks</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}{s.location ? ` (${s.location})` : ""}</option>)}</select></Field>
             <Field label="Search"><input data-testid="inv-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="drug / batch" /></Field>
             <button onClick={load}>Refresh</button>
           </div>
-          <Table head={["Drug", "Batch", "Expiry", "Days", "Store", "Rack", "Qty", "MRP", "Cost", "Audit count", ""]} testid="inv-table">
+          <Table head={["Drug", "Batch", "Expiry", { label: "Days", num: true }, "Store", "Rack", { label: "Qty", num: true }, { label: "MRP", num: true }, { label: "Cost", num: true }, "Audit count", ""]} testid="inv-table">
             {rows.map((b) => (
               <tr key={key(b)} data-testid="inv-row" className={b.expired ? "row-bad" : b.days_to_expiry <= 30 ? "row-warn" : ""}>
                 <td>{b.item_name}<br /><small className="muted">{b.generic_name}</small></td><td data-testid="inv-batch">{b.batch_no}</td>
@@ -88,8 +88,8 @@ function Transfer({ onDone }: { onDone: (m: Msg) => void }) {
   return (
     <Card title="Inter-store transfer">
       <div className="row">
-        <Field label="From"><select data-testid="trf-from" value={from} onChange={(e) => setFrom(e.target.value ? Number(e.target.value) : "")}><option value="">—</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
-        <Field label="To"><select data-testid="trf-to" value={to} onChange={(e) => setTo(e.target.value ? Number(e.target.value) : "")}><option value="">—</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+        <Field label="From Store / Rack"><select data-testid="trf-from" value={from} onChange={(e) => setFrom(e.target.value ? Number(e.target.value) : "")}><option value="">—</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}{s.location ? ` (${s.location})` : ""}</option>)}</select></Field>
+        <Field label="To Store / Rack"><select data-testid="trf-to" value={to} onChange={(e) => setTo(e.target.value ? Number(e.target.value) : "")}><option value="">—</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}{s.location ? ` (${s.location})` : ""}</option>)}</select></Field>
       </div>
       <ItemSearch testid="trf-item" storeId={from === "" ? undefined : from} onPick={(i) => setLines((l) => (l.some((x) => x.item_id === i.id) ? l : [...l, { item_id: i.id, qty: 1 }]))} />
       <ul className="plain">{lines.map((l, i) => <li key={l.item_id}>{itemById(l.item_id)?.brand_name} × <input type="number" className="narrow" min={1} data-testid="trf-qty" value={l.qty} onChange={(e) => setLines(lines.map((x, k) => (k === i ? { ...x, qty: Math.max(1, Number(e.target.value) || 1) } : x)))} /></li>)}</ul>

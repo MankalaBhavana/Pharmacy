@@ -49,6 +49,7 @@ export const api = {
   items: (q = "") => request<Item[]>("GET", "/items" + qs({ q })),
   createItem: (b: ItemIn) => request<Item>("POST", "/items", b),
   updateItem: (id: number, b: ItemIn) => request<Item>("PUT", `/items/${id}`, b),
+  deleteItem: (id: number) => request<void>("DELETE", `/items/${id}`),
   lookup: (q: string, store_id?: number) => request<ItemLookup[]>("GET", "/items/lookup" + qs({ q, store_id })),
   alternates: (id: number, store_id?: number) => request<ItemLookup[]>("GET", `/items/${id}/alternates` + qs({ store_id })),
 
@@ -57,6 +58,8 @@ export const api = {
   updateVendor: (id: number, b: Partial<Vendor>) => request<Vendor>("PUT", `/vendors/${id}`, b),
   stores: () => request<Store[]>("GET", "/stores"),
   createStore: (b: { name: string; store_type: StoreType; location?: string }) => request<Store>("POST", "/stores", b),
+  updateStore: (id: number, b: { name: string; store_type: StoreType; location?: string }) => request<Store>("PUT", `/stores/${id}`, b),
+  deleteStore: (id: number) => request<void>("DELETE", `/stores/${id}`),
 
   patients: (q = "") => request<Patient[]>("GET", "/patients" + qs({ q })),
   createPatient: (b: { name: string; phone?: string; allergies: string[] }) => request<Patient>("POST", "/patients", b),
@@ -77,7 +80,7 @@ export const api = {
   },
   createGRN: (b: GRNIn) => request<GRN>("POST", "/grn", b),
   grns: () => request<GRN[]>("GET", "/grn"),
-  createPR: (b: { store_id: number; lines: Array<{ item_id: number; qty: number }> }) => request<PR>("POST", "/requisitions", b),
+  createPR: (b: { store_id: number; requested_by?: string | null; notes?: string | null; lines: Array<{ item_id: number; qty: number }> }) => request<PR>("POST", "/requisitions", b),
   prs: () => request<PR[]>("GET", "/requisitions"),
   createPO: (b: { vendor_id: number; store_id: number; pr_id?: number | null; lines: Array<{ item_id: number; qty: number; rate: number }> }) =>
     request<PO>("POST", "/purchase-orders", b),
